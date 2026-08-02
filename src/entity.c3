@@ -3,14 +3,75 @@ module ugh;
 import rl;
 import std::collections::list;
 import std::io;
+import std::math;
 
 const float IN_PER_YD = (float)(1.0/36.0);
 
 struct Chara {
 	float[<3>] position;
+	float[<2>] velocity;
 	float yaw;
 	float pitch;
 	Camera camera;
+	BoundingBox boundingBox;
+}
+
+extern fn void updateCharaCamera(float mouseDeltaX, float mouseDeltaY, 
+	float *cameraPitch, float *cameraYaw,
+	Camera *camera, Vector3 position) @cname("updateCharaCamera");
+//
+
+const float CHARA_HEIGHT = 1.8f;
+const float CHARA_RADIUS = 0.3f;
+
+fn void handleCharaMovement(Chara *chara) {
+
+	float acceleration = 0.85f*60.0f;
+
+    float theta = chara.yaw.to_radians();
+    float theta2 = (chara.yaw+90.0f).to_radians();
+
+	if (rl::isKeyDown(rl::KEY_W)) {
+        chara.velocity.x += acceleration*@delta_time()*math::sin(theta);
+        chara.velocity.y -= acceleration*@delta_time()*math::cos(theta);
+    }
+    if (rl::isKeyDown(rl::KEY_A)) {
+        chara.velocity.x -= acceleration*@delta_time()*math::sin(theta2);
+        chara.velocity.y += acceleration*@delta_time()*math::cos(theta2);
+    }
+    if (rl::isKeyDown(rl::KEY_S)) {
+        chara.velocity.x -= acceleration*@delta_time()*math::sin(theta);
+        chara.velocity.y += acceleration*@delta_time()*math::cos(theta);
+    }
+    if (rl::isKeyDown(rl::KEY_D)) {
+        chara.velocity.x += acceleration*@delta_time()*math::sin(theta2);
+        chara.velocity.y -= acceleration*@delta_time()*math::cos(theta2);
+    }
+
+	float dragPerSecond = 0.00001f; //0.000035f;
+    
+    float damping = math::pow(dragPerSecond, @delta_time());
+	
+	chara.velocity.x *= damping;
+    chara.velocity.y *= damping;
+    
+    if (rl::floatEquals(chara.velocity.x, 0.0f)) {
+		chara.velocity.x = 0.0f;
+	}
+	if (rl::floatEquals(chara.velocity.y, 0.0f)) {
+		chara.velocity.y = 0.0f;
+	}
+
+	chara.position.x += chara.velocity.x*@delta_time();
+	chara.position.z += chara.velocity.y*@delta_time();
+
+	chara.boundingBox = { 
+		{ chara.position.x-CHARA_RADIUS, chara.position.y, chara.position.z-CHARA_RADIUS },
+		{ chara.position.x+CHARA_RADIUS, chara.position.y+CHARA_HEIGHT, chara.position.z+CHARA_RADIUS }
+	};
+
+	updateCharaCamera(rl::getMouseDelta().x, rl::getMouseDelta().y, &chara.pitch, &chara.yaw, &chara.camera, chara.position.to_rl());
+
 }
 
 struct Soul {
@@ -75,6 +136,15 @@ fn void Soul.scale(&self, float[<3>] scalars) {
 }
 fn void Entity.scale(&self, float[<3>] scalars) {
 	self.soul.scale(scalars);
+	@entity_update_components(self);
+}
+
+fn void Soul.transformByMatrix(&self, Matrix matrix) {
+	self.transform *= matrix;
+	self.dirty = true;
+}
+fn void Entity.transformByMatrix(&self, Matrix matrix) {
+	self.soul.transformByMatrix(matrix);
 	@entity_update_components(self);
 }
 
