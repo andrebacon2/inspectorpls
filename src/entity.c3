@@ -161,8 +161,8 @@ fn void updateEntity(Entity *entity) {
 *>
 fn void Entity.free(&self) {
 
-	foreach_r (veneer : self.veneers) {
-		veneer.free();
+	for (sz i = self.veneers.size-1; i > 0; --i) {
+		self.veneers[i].free();
 		self.veneers.pop()!!;
 	}
 

@@ -1,3 +1,8 @@
+/*
+*	from: https://github.com/raysan5/raylib/issues/4114
+*	original author: @SuperUserNameMan on github
+*/
+
 #include <raylib.h>
 #include <raymath.h>
 
