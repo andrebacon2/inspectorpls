@@ -52,7 +52,7 @@ Frustum CameraGetFrustum( Camera *camera , float aspect ) {
 	Frustum frustum ;
 
 	Matrix view = GetCameraMatrix( *camera );
-	Matrix proj = MatrixPerspective(90.0f, 19.0f/9.0f, 0.01f, 1000.0f);
+	Matrix proj = MatrixPerspective(90.0f, (float)GetScreenWidth()/(float)GetScreenHeight(), 0.01f, 1000.0f);
 
 	Matrix clip = MatrixMultiply( view , proj ); // The frustum is calculated in World Space
 

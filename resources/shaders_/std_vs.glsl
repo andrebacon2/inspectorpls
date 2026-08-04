@@ -9,10 +9,8 @@ out vec4 fragColor;
 
 uniform mat4 mvp;
 
-const float atlasWidth = 200.0;
-const float atlasHeight = 200.0;
-
-const float textureCellSize = 10.0; // half a full cell
+uniform float atlasWidth = 200.0;
+uniform float atlasHeight = 200.0;
 
 void main() {
 

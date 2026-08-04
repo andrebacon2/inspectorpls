@@ -7,9 +7,21 @@ macro Matrix Matrix.multiply(&self, Matrix other) @operator(*) {
 	return rl::matrixMultiply(other, *self);
 }
 
+macro Vector3 Vector3.add(&self, Vector3 other) @operator(+) {
+	return rl::vector3Add(*self, other);
+}
+
+macro Vector3 Vector3.subtract(&self, Vector3 other) @operator(-) {
+	return rl::vector3Subtract(*self, other);
+}
+
+macro Vector3 Vector3.scale(&self, float scalar) @operator(*) {
+	return rl::vector3Scale(*self, scalar);
+}
+
 const float MINIMUM_FPS = 20.0f;
 
-macro float @delta_time() {
+macro float delta_time() {
 	return math::min(rl::getFrameTime(), 1.0f/MINIMUM_FPS);
 }
 

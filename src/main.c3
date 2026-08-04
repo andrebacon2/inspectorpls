@@ -2,6 +2,7 @@ module ugh;
 
 import std::io;
 import std::collections::list;
+import std::math;
 import rl;
 
 World world;
@@ -9,24 +10,29 @@ World world;
 fn int main(String[] args) {
 
 	rl::initWindow(800+400, 450+225, "Test!");
-	Shader shaderStd = rl::loadShader("resources/shaders_/std_vs.glsl", "resources/shaders_/std_fs.glsl");
-
-	world.init({ 0.0f, 1.0f, 5.0f });
 
 	Material mat = rl::loadMaterialDefault();
-	atlasTexture = rl::loadTexture("resources/textures_/Atlas.png");
+	atlasTexture = rl::loadTexture("resources/textures_/NewAtlas.png");
 	mat.setTexture(rl::MATERIAL_MAP_ALBEDO, atlasTexture);
+
+	Shader shaderStd = rl::loadShader("resources/shaders_/std_vs.glsl", "resources/shaders_/std_fs.glsl");
+	rl::setShaderValue(shaderStd, rl::getShaderLocation(shaderStd, "atlasWidth"), &atlasTexture.width, rl::SHADER_ATTRIB_FLOAT);
+	rl::setShaderValue(shaderStd, rl::getShaderLocation(shaderStd, "atlasHeight"), &atlasTexture.height, rl::SHADER_ATTRIB_FLOAT);
+
+	world.init();
 	
 	Entity testEntity;
 	testEntity.init();
-	testEntity.veneers.push(newCubeVeneer( { 3, 2, 1 }, @toCubeTexProp(STONE_TEX)));
+	testEntity.veneers.push(newCubeVeneer( { 3, 2, 1 }, toCubeTexProp(STONE_TEX)));
 	world.entities.push(testEntity);
 
+	Entity floorEntity;
+	floorEntity.init();
+	floorEntity.veneers.push(newPlaneVeneer( { 10, 10 }, GRASS_TEX));
+	world.entities.push(floorEntity);
+
 	defer {
-		for (sz i = world.entities.size-1; i > 0; --i) {
-			world.entities[i].free();
-			world.entities.pop()!!;
-		}
+		world.free();
 		rl::unloadMaterial(mat);
 		rl::unloadTexture(atlasTexture);
 		rl::unloadShader(shaderStd);
@@ -37,14 +43,23 @@ fn int main(String[] args) {
 	rl::hideCursor();
 	rl::disableCursor();
 
+
+	bool frustumCullingEnabled = true;
+
+	// game loop
 	while (!rl::windowShouldClose()) {
 
+		// ----------------------------------------------------------
+		// variables updated here
+
 		for (int i = 0; i < world.entities.size; ++i) {
-			world.entities[i].rotateAxis({ 0, 1, 0 }, 1.0f);
+			//world.entities[i].rotateAxis({ 0, 1.0f*(i % 2 == 0 ? 1 : -1), 0 }, 1.0f);
 			updateEntity(&world.entities[i]);
 		}
 
-		Frustum frustum = world.chara.camera.getFrustum(16.0f/9.0f);
+		handleCharaMovement(&world);
+
+		Frustum frustum = world.chara.camera.getFrustum((float)rl::getScreenWidth()/(float)rl::getScreenHeight());
 
 		rl::@drawing() {
 
@@ -52,15 +67,12 @@ fn int main(String[] args) {
 
 			rl::@mode3D(world.chara.camera) {
 
-				//rl::updateCamera(&camera, rl::CAMERA_FREE);
-				handleCharaMovement(&world.chara);
-
 				rl::@shaderMode(shaderStd) {
 
 					foreach (entity : world.entities) {
-						//if (!entity.active) continue;
+						if (!entity.active) continue;
 						foreach (veneer : entity.veneers) {
-							if (rl::frustumContainsBox(frustum, entity.veneersBox)/* && veneer.active */) {
+							if (veneer.active && (frustumCullingEnabled ? rl::frustumContainsBox(frustum, veneer.boundingBox) : true)) {
 								rl::drawMesh(veneer.mesh, mat, entity.transform);
 							}
 						}
@@ -70,8 +82,15 @@ fn int main(String[] args) {
 
 				if (rl::isKeyDown(rl::KEY_LEFT_SHIFT)) {
 					for (int i = 0; i < world.entities.size; ++i) {
+						if (!world.entities[i].active) continue;
 						rl::drawBoundingBox(world.entities[i].veneersBox, rl::MAGENTA);
 					}
+					for (int i = 0; i < world.chara.rays.len; ++i) {
+						rl::drawLine3D(world.chara.rays[i].position, 
+							world.chara.rays[i].position+(world.chara.rays[i].direction*(math::QUARTER_PI*CHARA_RADIUS-0.006f)), rl::RED);
+						//
+					}
+					rl::drawBoundingBox(world.chara.boundingBox, rl::GREEN);
 				}
 
 			};
