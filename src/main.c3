@@ -19,11 +19,17 @@ fn int main(String[] args) {
 	rl::setShaderValue(shaderStd, rl::getShaderLocation(shaderStd, "atlasWidth"), &atlasTexture.width, rl::SHADER_ATTRIB_FLOAT);
 	rl::setShaderValue(shaderStd, rl::getShaderLocation(shaderStd, "atlasHeight"), &atlasTexture.height, rl::SHADER_ATTRIB_FLOAT);
 
+	initLabelMeshes();
+
 	world.init();
 	
-	Entity testEntity;
-	testEntity.init();
-	testEntity.veneers.push(newCubeVeneer( { 3, 2, 1 }, toCubeTexProp(STONE_TEX)));
+	// Entity testEntity;
+	// testEntity.init(rl::matrixTranslate( 0, 0.5f, -2 ));
+	// testEntity.veneers.push(newCubeVeneer( { 1, 1, 1 }, toCubeTexProp(STONE_TEX)));
+	// testEntity.fences.push(newVeneerFence( { 1, 1, 1 }, &testEntity.veneers[0], WALL));
+	// world.entities.push(testEntity);
+
+	Entity testEntity = createSimpleShippingCrate(rl::matrixTranslate( 0, 0.5f, -2 )*rl::matrixRotate( { 0, 1, 0 }, (45.0f).to_radians() ));
 	world.entities.push(testEntity);
 
 	Entity floorEntity;
@@ -39,10 +45,9 @@ fn int main(String[] args) {
 		rl::closeWindow();
 	}
 
-	rl::setTargetFPS(60);
+	rl::setTargetFPS(0);
 	rl::hideCursor();
 	rl::disableCursor();
-
 
 	bool frustumCullingEnabled = true;
 
@@ -73,7 +78,7 @@ fn int main(String[] args) {
 						if (!entity.active) continue;
 						foreach (veneer : entity.veneers) {
 							if (veneer.active && (frustumCullingEnabled ? rl::frustumContainsBox(frustum, veneer.boundingBox) : true)) {
-								rl::drawMesh(veneer.mesh, mat, entity.transform);
+								rl::drawMesh(veneer.mesh, mat, entity.transform*veneer.transform);
 							}
 						}
 					}
@@ -84,10 +89,14 @@ fn int main(String[] args) {
 					for (int i = 0; i < world.entities.size; ++i) {
 						if (!world.entities[i].active) continue;
 						rl::drawBoundingBox(world.entities[i].veneersBox, rl::MAGENTA);
+						for (int j = 0; j < world.entities[i].labels.size; ++j) {
+							rl::drawBoundingBox(world.entities[i].labels[j].boundingBox, rl::BLUE);
+						}
+						rl::drawBoundingBox(world.entities[i].veneersBox, rl::MAGENTA);
 					}
 					for (int i = 0; i < world.chara.rays.len; ++i) {
 						rl::drawLine3D(world.chara.rays[i].position, 
-							world.chara.rays[i].position+(world.chara.rays[i].direction*(math::QUARTER_PI*CHARA_RADIUS-0.006f)), rl::RED);
+							world.chara.rays[i].position+(world.chara.rays[i].direction*CHARA_SIDE_LENGTH), rl::RED);
 						//
 					}
 					rl::drawBoundingBox(world.chara.boundingBox, rl::GREEN);
@@ -95,7 +104,14 @@ fn int main(String[] args) {
 
 			};
 			
+			
 			rl::drawFps(4, 4);
+			@pool() {
+				ZString charaPos = string::tformat_zstr("Chara pos: (%f, %f, %f)", world.chara.position.x, world.chara.position.y, world.chara.position.z);
+				rl::drawText(charaPos, 4, 24, 20, rl::DARKGREEN);
+				ZString charaVel = string::tformat_zstr("Chara vel: (%f, %f)", world.chara.velocity.x, world.chara.velocity.y);
+				rl::drawText(charaVel, 4, 44, 20, rl::DARKGREEN);
+			};
 			rl::drawReticle();
 
 		};

@@ -24,9 +24,13 @@ const float CHARA_HEIGHT = 1.8f;
 const float CHARA_RADIUS = 0.3f;
 const float CHARA_RADIUS_LEEWAY = 0.05f;
 
+const float CHARA_SIDE_LENGTH = 2.0f*CHARA_RADIUS* 0.38268343236f;
+
 fn void handleCharaMovement(World* world) {
 
 	Chara* chara = &world.chara;
+
+	defer updateCharaCamera(rl::getMouseDelta().x, rl::getMouseDelta().y, &chara.pitch, &chara.yaw, &chara.camera, chara.position.to_rl());
 
 	float acceleration = 0.85f*60.0f;
 
@@ -50,7 +54,7 @@ fn void handleCharaMovement(World* world) {
         chara.velocity.y -= acceleration*delta_time()*math::cos(theta2);
     }
 
-	float dragPerSecond = 0.00001f; //0.000035f;
+	float dragPerSecond = 0.0000005f; //0.000035f;
     
     float damping = math::pow(dragPerSecond, delta_time());
 	
@@ -65,30 +69,56 @@ fn void handleCharaMovement(World* world) {
 	}
 
 	float oldPositionX = chara.position.x;
-	chara.position.x += chara.velocity.x*delta_time();
-	for (int i = 0; i < world.entities.size; ++i) {
-		if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fencesBox)) continue;
-		for (int j = 0; j < world.entities[i].fences.size; ++j) {
-			if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fences[j].boundingBox)) continue;
-			chara.position.x = oldPositionX;
-			chara.velocity.x = 0.0f;
-			break;
-		}
-	}
-	float oldPositionZ = chara.position.z;
-	chara.position.z += chara.velocity.y*delta_time();
-	for (int i = 0; i < world.entities.size; ++i) {
-		if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fencesBox)) continue;
-		for (int j = 0; j < world.entities[i].fences.size; ++j) {
-			if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fences[j].boundingBox)) continue;
-			chara.position.z = oldPositionZ;
-			chara.velocity.y = 0.0f;
-			break;
-		}
-	}
 	float oldPositionY = chara.position.y;
+	float oldPositionZ = chara.position.z;
 
-	updateCharaCamera(rl::getMouseDelta().x, rl::getMouseDelta().y, &chara.pitch, &chara.yaw, &chara.camera, chara.position.to_rl());
+	//if (rl::vector2Equals(chara.velocity.to_rl(), { 0.0f, 0.0f })) return;
+
+	chara.position.x += chara.velocity.x*delta_time();
+	updateCharaRings(chara);
+	for X_CALC: (int i = 0; i < world.entities.size; ++i) {
+		if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fencesBox)) continue;
+		for (int j = 0; j < world.entities[i].fences.size; ++j) {
+			if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fences[j].boundingBox)) continue;
+			for (int k = 0; k < world.chara.rays.len; ++k) {
+				RayCollision rayCollision @noinit;
+				if (world.entities[i].fences[j].usesVeneer) {
+					rayCollision = rl::getRayCollisionMesh(chara.rays[k], world.entities[i].fences[j].veneer.mesh, world.entities[i].transform*world.entities[i].fences[j].veneer.transform);
+				} else {
+					rayCollision = rl::getRayCollisionBox(chara.rays[k], world.entities[i].fences[j].boundingBox);
+				}
+				if (rayCollision.hit && rayCollision.distance <= (CHARA_SIDE_LENGTH)) {
+					chara.position.x = oldPositionX;
+					chara.velocity.x = 0.0f;
+					break X_CALC;
+				}
+			}
+		}
+	}
+
+	chara.position.z += chara.velocity.y*delta_time();
+	updateCharaRings(chara);
+	for Y_CALC: (int i = 0; i < world.entities.size; ++i) {
+		if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fencesBox)) continue;
+		for (int j = 0; j < world.entities[i].fences.size; ++j) {
+			if (!rl::checkCollisionBoxes(chara.boundingBox, world.entities[i].fences[j].boundingBox)) continue;
+			for (int k = 0; k < world.chara.rays.len; ++k) {
+				RayCollision rayCollision @noinit;
+				if (world.entities[i].fences[j].usesVeneer) {
+					rayCollision = rl::getRayCollisionMesh(chara.rays[k], world.entities[i].fences[j].veneer.mesh, world.entities[i].transform*world.entities[i].fences[j].veneer.transform);
+				} else {
+					rayCollision = rl::getRayCollisionBox(chara.rays[k], world.entities[i].fences[j].boundingBox);
+				}
+				if (rayCollision.hit && rayCollision.distance <= (CHARA_SIDE_LENGTH)) {
+					chara.position.z = oldPositionZ;
+					chara.velocity.y = 0.0f;
+					break Y_CALC;
+				}
+			}
+		}
+	}
+
+	updateCharaRings(chara);
 
 	if (rl::vector3Equals({ ...chara.position }, { oldPositionX, oldPositionY, oldPositionZ })) return;
 
@@ -96,7 +126,6 @@ fn void handleCharaMovement(World* world) {
 		{ chara.position.x-CHARA_RADIUS-CHARA_RADIUS_LEEWAY, chara.position.y, chara.position.z-CHARA_RADIUS-CHARA_RADIUS_LEEWAY },
 		{ chara.position.x+CHARA_RADIUS+CHARA_RADIUS_LEEWAY, chara.position.y+CHARA_HEIGHT, chara.position.z+CHARA_RADIUS+CHARA_RADIUS_LEEWAY }
 	};
-	updateCharaRings(chara);
 
 }
 

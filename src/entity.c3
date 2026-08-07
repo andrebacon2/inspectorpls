@@ -17,8 +17,32 @@ struct Entity {
 	inline Soul soul;
 	List {Fence} fences;
 	List {Veneer} veneers;
+	List {Label} labels;
 	BoundingBox fencesBox;
 	BoundingBox veneersBox;
+}
+
+fn Entity createSimpleShippingCrate(Matrix transform = rl::matrixIdentity()) {
+	Entity entity;
+	entity.init(transform);
+	entity.veneers.push(newCubeVeneer({ 1.0f, 1.0f, 1.0f }, toCubeTexProp(STONE_TEX), rl::matrixIdentity(), true));
+	entity.fences.push(newVeneerFence( { 1, 1, 1 }, &entity.veneers[0], WALL));
+
+	Label label @noinit;
+
+	label = {  
+		.soul = { rl::matrixTranslate(0.1f, 0.5f, -0.15f), true, true },
+		.generalInfo = mem::new(LabelGeneralInfo, { 
+			EARTH,
+			GURPLE,
+			YELLOW_ORBITAL
+		}),
+		.type = GENERAL_INFO,
+		.textureDirty = true
+	};
+
+	entity.labels.push(label);
+	return entity;
 }
 
 <*
@@ -28,6 +52,7 @@ fn void Entity.init(&self, Matrix transform = rl::matrixIdentity(), bool enabled
 	self.transform = transform;
 	self.fences.init(mem);
 	self.veneers.init(mem);
+	self.labels.init(mem);
 	self.dirty = true;
 	self.active = enabled;
 }
@@ -86,70 +111,94 @@ fn void Entity.transformByMatrix(&self, Matrix matrix) {
 	entity_update_components(self);
 }
 
+fn void adjustBoundingBoxSoItIsNotFlatInAnyDimension(BoundingBox* box) {
+	if (rl::floatEquals(box.max.x, box.min.x)) {
+		box.max.x += 0.0001f;
+		box.min.x -= 0.0001f;
+	}
+	if (rl::floatEquals(box.max.y, box.min.y)) {
+		box.max.y += 0.0001f;
+		box.min.y -= 0.0001f;
+	}
+	if (rl::floatEquals(box.max.z, box.min.z)) {
+		box.max.z += 0.0001f;
+		box.min.z -= 0.0001f;
+	}
+}
+
+fn BoundingBox getBoundingBoxForTransformedMesh(Matrix transform, Mesh* mesh) {
+
+	BoundingBox newBox = { { float::max, float::max, float::max }, { -float::max, -float::max, -float::max } };
+
+	for (int i = 0; i < mesh.vertex_count*3; i += 3) {
+
+		float[<3>] newPos = { 
+			mesh.vertices[i], 
+			mesh.vertices[i+1], 
+			mesh.vertices[i+2]
+		};
+
+		newPos = rl::vector3Transform({...newPos}, transform).to_vecf();
+
+		if (newPos.x > newBox.max.x) newBox.max.x = newPos.x; 
+		if (newPos.x < newBox.min.x) newBox.min.x = newPos.x;
+
+		if (newPos.y > newBox.max.y) newBox.max.y = newPos.y;
+		if (newPos.y < newBox.min.y) newBox.min.y = newPos.y;
+
+		if (newPos.z > newBox.max.z) newBox.max.z = newPos.z;
+		if (newPos.z < newBox.min.z) newBox.min.z = newPos.z;
+
+	}
+	adjustBoundingBoxSoItIsNotFlatInAnyDimension(&newBox);
+	return newBox;
+
+}
+
 fn void updateEntity(Entity *entity) {
 	defer {
 		entity.dirty = false;
 	}
+	for (int i = 0; i < entity.veneers.size; ++i) {
+		if (!entity.veneers[i].dirty) continue;
+		entity.veneers[i].boundingBox = getBoundingBoxForTransformedMesh(entity.transform*entity.veneers[i].transform, &entity.veneers[i].mesh);
+		entity.veneers[i].dirty = false;
+	}
 	for (int i = 0; i < entity.fences.size; ++i) {
 		if (!entity.fences[i].dirty) continue;
+		if (entity.fences[i].usesVeneer) {
+			entity.fences[i].boundingBox = entity.fences[i].veneer.boundingBox;
+			adjustBoundingBoxSoItIsNotFlatInAnyDimension(&entity.fences[i].boundingBox);
+		} else {
+			// TODO: Implement bounding box calculation for fences that don't use veneers
+		}
 		entity.fences[i].dirty = false;
 	}
-	for (int i = 0; i < entity.veneers.size; ++i) {
-
-		if (!entity.veneers[i].dirty) continue;
-
-		BoundingBox newBox = { { float::max, float::max, float::max }, { -float::max, -float::max, -float::max } };
-
-		for (int j = 0; j < entity.veneers[i].mesh.vertex_count*3; j += 3) {
-
-			float[<3>] newPos = { 
-				entity.veneers[i].mesh.vertices[j], 
-				entity.veneers[i].mesh.vertices[j+1], 
-				entity.veneers[i].mesh.vertices[j+2]
-			};
-
-			newPos = 
-				rl::vector3Transform(rl::vector3Transform({...newPos}, entity.veneers[i].transform), entity.transform).to_vecf();
-			//
-
-			if (newPos.x > newBox.max.x) newBox.max.x = newPos.x; 
-			if (newPos.x < newBox.min.x) newBox.min.x = newPos.x;
-			if (newPos.y > newBox.max.y) newBox.max.y = newPos.y;
-
-			if (newPos.y < newBox.min.y) newBox.min.y = newPos.y;
-			if (newPos.z > newBox.max.z) newBox.max.z = newPos.z;
-			if (newPos.z < newBox.min.z) newBox.min.z = newPos.z;
-
+	for (int i = 0; i < entity.labels.size; ++i) {
+		if (entity.labels[i].textureDirty) {
+		
+			
+		
 		}
-		// adds a small buffer to the bounding box to prevent it from being flat in any dimension, 
-		// which can cause issues with rendering.
-		if (rl::floatEquals(newBox.max.x, newBox.min.x)) {
-			newBox.max.x += 0.001f;
-			newBox.min.x -= 0.001f;
+		if (!entity.labels[i].dirty) continue;
+		Mesh* labelMesh @noinit;
+		switch (entity.labels[i].type) {
+			case GENERAL_INFO: labelMesh = &generalLabelMesh;
+			case EARTH_CUSTOMS: abort("Not implemented yet");
 		}
-		if (rl::floatEquals(newBox.max.y, newBox.min.y)) {
-			newBox.max.y += 0.001f;
-			newBox.min.y -= 0.001f;
-		}
-		if (rl::floatEquals(newBox.max.z, newBox.min.z)) {
-			newBox.max.z += 0.001f;
-			newBox.min.z -= 0.001f;
-		}
-
-		entity.veneers[i].boundingBox = newBox;
-		entity.veneers[i].dirty = false;
-
+		entity.labels[i].boundingBox = getBoundingBoxForTransformedMesh(entity.transform*entity.labels[i].transform, labelMesh);
+		entity.labels[i].dirty = false;
 	}
 
 	if (!entity.dirty) return;
 
-	if (entity.veneers.size == 1) {
-		entity.veneersBox = entity.veneers[0].boundingBox;
-		return;
+	BoundingBox newBox @noinit;
+
+	if (entity.fences.size != 0) {
+		newBox = { { float::max, float::max, float::max }, { -float::max, -float::max, -float::max } };
+	} else {
+		newBox = { { 0, 0, 0 }, { 0, 0, 0 } };
 	}
-
-	BoundingBox newBox = { { float::max, float::max, float::max }, { -float::max, -float::max, -float::max } };
-
 	foreach (fence : entity.fences) {
 
 		if (fence.boundingBox.max.x > newBox.max.x) newBox.max.x = fence.boundingBox.max.x;
@@ -162,7 +211,12 @@ fn void updateEntity(Entity *entity) {
 
 	}
 	entity.fencesBox = newBox;
-	newBox = { { float::max, float::max, float::max }, { -float::max, -float::max, -float::max } };
+
+	if (entity.veneers.size != 0) {
+		newBox = { { float::max, float::max, float::max }, { -float::max, -float::max, -float::max } };
+	} else {
+		newBox = { { 0, 0, 0 }, { 0, 0, 0 } };
+	}
 	foreach (veneer : entity.veneers) {
 
 		if (veneer.boundingBox.max.x > newBox.max.x) newBox.max.x = veneer.boundingBox.max.x;
@@ -184,7 +238,7 @@ fn void updateEntity(Entity *entity) {
 fn void Entity.free(&self) {
 
 	for (sz i = self.veneers.size-1; i > 0; --i) {
-		self.veneers[i].free();
+		self.veneers[i].free(self);
 		self.veneers.pop()!!;
 	}
 
@@ -198,6 +252,26 @@ struct Fence {
 	inline Soul soul;
 	BoundingBox boundingBox;
 	FenceType type;
+	bool usesVeneer;
+	union {
+		Veneer *veneer;
+		float[<3>] dimensions;
+	}
+}
+
+<*
+	@require veneer != null
+*>
+fn Fence newVeneerFence(float[<3>] dimensions, Veneer* veneer, FenceType type, Matrix relativeTransform = rl::matrixIdentity(), bool enabled = true) {
+
+	return {
+		{ relativeTransform, true, enabled },
+		veneer.boundingBox,
+		type,
+		true,
+		veneer
+	};
+
 }
 
 enum FenceType : ichar {
@@ -233,14 +307,14 @@ struct QuadTextureProperties {
 
 const int TEX_SIZE = 36;
 const QuadTextureProperties GRASS_TEX = { { 0, 0 }, { 0+TEX_SIZE, TEX_SIZE } };
-const QuadTextureProperties STONE_TEX = { { TEX_SIZE, 0 }, { (TEX_SIZE*2)+TEX_SIZE, TEX_SIZE } };
+const QuadTextureProperties STONE_TEX = { { TEX_SIZE, 0 }, { TEX_SIZE+TEX_SIZE, TEX_SIZE } };
 
 macro CubeTextureProperties toCubeTexProp(QuadTextureProperties p) {
 	return { .faces = { p, p, p, p, p, p } };
 }
 
 fn Veneer newCubeVeneer(float[<3>] dim, CubeTextureProperties properties, 
-	Matrix relativeTransform = rl::matrixIdentity(), bool enabled = true, uint pixelSize = 0) {
+	Matrix relativeTransform = rl::matrixIdentity(), bool enabled = true) {
 
 	//TODO: Implement pixelSize to scale the texture coordinates based on the size of the texture atlas.
 	
@@ -249,8 +323,9 @@ fn Veneer newCubeVeneer(float[<3>] dim, CubeTextureProperties properties,
 	
 	for (int i = 0; i < mesh.vertex_count*2; i += 8) {
 
-		float[<2>] minPosi = getTextureCoord(properties.faces[i/8].minPos, atlasTexture);
+		float[<2>] minPosi = getTextureCoord(properties.faces[i/8].minPos, atlasTexture);;
 		float[<2>] maxPosi = getTextureCoord(properties.faces[i/8].maxPos, atlasTexture);
+		
 
 		mesh.texcoords[i+0] = minPosi.x;
 		mesh.texcoords[i+1] = minPosi.y;
@@ -307,9 +382,19 @@ fn Veneer newPlaneVeneer(float[<2>] dim, QuadTextureProperties properties,
 
 }
 
-fn void Veneer.free(&self) {
+fn void Veneer.free(&self, Entity* parent) {
 	rl::unloadMesh(self.mesh);
 	self.active = false;
+	if (parent != null) {
+		for (int i = 0; i < parent.fences.size; ++i) {
+			if (parent.fences[i].usesVeneer && parent.fences[i].veneer == self) {
+				parent.fences[i].veneer = null;
+				parent.fences[i].usesVeneer = false;
+				parent.fences[i].dirty = true;
+				break;
+			}
+		}
+	}
 }
 
 enum Shape {
@@ -318,73 +403,3 @@ enum Shape {
 	SPHERE,
 	CYLINDER
 }
-
-// struct AabbShape {
-// 	BoundingBox box;
-// 	union {
-// 		struct {
-// 			Texture2D frontTexture;
-// 			Texture2D backTexture;
-// 			Texture2D upTexture;
-// 			Texture2D downTexture;
-// 			Texture2D leftTexture;
-// 			Texture2D rightTexture;
-// 		}
-// 		Texture2D[6] textures;
-// 	}
-// 	union {
-// 		struct {
-// 			Color frontColor;
-// 			Color backColor;
-// 			Color upColor;
-// 			Color downColor;
-// 			Color leftColor;
-// 			Color rightColor;
-// 		}
-// 		Color[6] colors;
-// 	}
-// }
-
-// struct BallShape {
-// 	float radius;
-// 	Color color;
-// }
-
-// struct QuadShape {
-// 	float width;
-// 	float height;
-// 	union {
-// 		struct {
-// 			Texture2D headsTexture;
-// 			Texture2D tailsTexture;
-// 		}
-// 		Texture2D[2] textures;
-// 	}
-// 	union {
-// 		struct {
-// 			Color topColor;
-// 			Color bottomColor;
-// 		}
-// 		Color[2] colors;
-// 	}
-// }
-
-// struct TubeShape {
-// 	float height;
-// 	uint slices;
-// 	union {
-// 		struct {
-// 			float topRadius;
-// 			float bottomRadius;
-// 		}
-// 		float[2] radii;
-// 	}
-// }
-
-// enum VeneerType : ichar {
-// 	AABB,
-// 	BALL,
-// 	QUAD,
-// 	TUBE,
-// 	MESH
-// }
